@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>PERIGEE</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05060d; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .row { position: absolute; display: flex; align-items: center; gap: 14px; }
+  #topL { top: 18px; left: 22px; flex-direction: column; align-items: flex-start; gap: 4px; }
+  #lvlName { font-size: 20px; font-weight: 700; letter-spacing: 0.06em; color: #eaf2ff; text-shadow: 0 0 18px rgba(120,170,255,0.5); }
+  #lvlSub  { font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: #6d7ba0; }
+  #topR { top: 18px; right: 22px; gap: 22px; }
+  .stat { text-align: right; }
+  .stat b { display: block; font-size: 22px; font-weight: 700; color: #eaf2ff; line-height: 1; }
+  .stat span { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #6d7ba0; }
+  #hint { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); font-size: 13px; letter-spacing: 0.04em; color: #93a1c7; text-align: center; opacity: 0; transition: opacity .4s; text-shadow: 0 1px 12px rgba(0,0,0,.8); }
+  #hint.show { opacity: 1; }
+
+  /* ---- buttons ---- */
+  .btn { pointer-events: auto; cursor: pointer; border: 1px solid rgba(140,170,255,0.25); background: rgba(20,28,52,0.55); color: #cdd8f5; padding: 7px 13px; border-radius: 9px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; backdrop-filter: blur(6px); transition: background .15s, border-color .15s; }
+  .btn:hover { background: rgba(40,54,96,0.7); border-color: rgba(140,170,255,0.5); }
+  #botR { bottom: 22px; right: 22px; gap: 10px; }
+
+  /* ---- banner (level cleared) ---- */
+  #banner { position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%) scale(.9); text-align: center; opacity: 0; transition: opacity .35s, transform .35s; }
+  #banner.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #banner .big { font-size: 40px; font-weight: 800; letter-spacing: 0.1em; color: #eafff2; text-shadow: 0 0 30px rgba(80,255,180,0.6); }
+  #banner .small { margin-top: 6px; font-size: 14px; letter-spacing: 0.18em; text-transform: uppercase; color: #7de3b4; }
+
+  /* ---- title overlay ---- */
+  #title { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 40%, rgba(20,30,60,0.55), rgba(5,6,13,0.92)); backdrop-filter: blur(3px); transition: opacity .5s; }
+  #title.hide { opacity: 0; pointer-events: none; }
+  #title h1 { font-size: clamp(48px, 12vw, 130px); font-weight: 800; letter-spacing: 0.16em; color: #eaf2ff; text-shadow: 0 0 50px rgba(120,170,255,0.55); }
+  #title .tag { margin-top: 6px; font-size: 13px; letter-spacing: 0.42em; text-transform: uppercase; color: #7f8fbf; }
+  #title p { margin-top: 34px; max-width: 440px; text-align: center; line-height: 1.7; font-size: 15px; color: #aab6d8; padding: 0 24px; }
+  #title .key { color: #eaf2ff; font-weight: 600; }
+  #play { margin-top: 34px; pointer-events: auto; cursor: pointer; border: 1px solid rgba(140,170,255,0.4); background: rgba(60,90,180,0.25); color: #eaf2ff; padding: 14px 40px; border-radius: 12px; font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; transition: background .15s, transform .1s; }
+  #play:hover { background: rgba(80,120,220,0.4); }
+  #play:active { transform: scale(.97); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div id="topL" class="row">
+    <div id="lvlName">—</div>
+    <div id="lvlSub">Level 1</div>
+  </div>
+  <div id="topR" class="row">
+    <div class="stat"><b id="shots">0</b><span>Shots</span></div>
+    <div class="stat"><b id="par">—</b><span>Par</span></div>
+  </div>
+  <div id="botR" class="row">
+    <button class="btn" id="btnReset">Reset&nbsp;(R)</button>
+    <button class="btn" id="btnSkip">Skip&nbsp;›</button>
+  </div>
+  <div id="hint"></div>
+  <div id="banner"><div class="big">PERIGEE</div><div class="small"></div></div>
+</div>
+
+<div id="title">
+  <h1>PERIGEE</h1>
+  <div class="tag">gravity is the mechanic</div>
+  <p>Drag <span class="key">back</span> from the glowing comet and <span class="key">release</span> to slingshot it. Let the planets' gravity bend your path into the goal ring.</p>
+  <button id="play">Launch</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+// ============================================================= CONSTANTS
+const G      = 0.020;   // gravitational constant (tuned by feel)
+const SOFT   = 6.0;     // softening term to avoid singularities
+const SUBSTEPS = 6;     // physics substeps per frame
+const MAXSPEED = 1.35;  // max launch speed (world units / frame)
+const PULL_K   = 0.032; // pull distance -> speed
+const BOUND    = 52;    // play-field radius; leave field = fail
+const PREVIEW_STEPS = 260;
+
+// ============================================================= LEVELS
+// coords are [x, z] on the play plane (y=0). z+ is toward the camera.
+const LEVELS = [
+  {
+    name: 'First Contact', par: 1,
+    hint: 'Drag back from the comet and release. Watch the dotted path.',
+    start: [-30, 26], goal: [30, -24, 5],
+    bodies: [ { x: 2, z: 2, r: 5.5, m: 260, type: 'attract' } ],
+  },
+  {
+    name: 'Slingshot', par: 1,
+    hint: 'Aim past the planet — its gravity will curve you around.',
+    start: [-32, 28], goal: [32, 26, 5],
+    bodies: [ { x: 0, z: -6, r: 7, m: 460, type: 'attract' } ],
+  },
+  {
+    name: 'Threading', par: 2,
+    hint: 'Two wells form a channel. Thread the needle.',
+    start: [0, 34], goal: [0, -34, 5],
+    bodies: [
+      { x: -16, z: 0, r: 6, m: 340, type: 'attract' },
+      { x:  16, z: 0, r: 6, m: 340, type: 'attract' },
+    ],
+  },
+  {
+    name: 'Repulsion', par: 1,
+    hint: 'Orange wells PUSH. Skim past it and let the kick carry you in.',
+    start: [-34, 18], goal: [18, -22, 6],
+    bodies: [
+      { x: -2, z: 22, r: 6.5, m: 340, type: 'repel' },
+    ],
+  },
+  {
+    name: 'The Gauntlet', par: 2,
+    hint: 'Everything at once. Elegance beats force.',
+    start: [-34, 30], goal: [34, 28, 6],
+    bodies: [
+      { x: -6, z: 6,  r: 6, m: 360, type: 'attract' },
+      { x: 14, z: -8, r: 6, m: 400, type: 'attract' },
+      { x: 6,  z: 22, r: 5.5, m: 360, type: 'repel' },
+    ],
+  },
+];
+
+// ============================================================= RENDERER / SCENE
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x05060d, 0.006);
+
+const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 1000);
+function frameCamera() {
+  // near-top-down with a little tilt for depth
+  camera.position.set(0, 92, 40);
+  camera.lookAt(0, 0, 0);
+}
+frameCamera();
+
+scene.add(new THREE.AmbientLight(0x22304f, 1.4));
+const key = new THREE.DirectionalLight(0x9fc0ff, 1.1); key.position.set(-20, 60, 30); scene.add(key);
+
+// post-processing bloom = the "looks good for free" pass
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.5, 0.18);
+composer.addPass(bloom);
+
+// ============================================================= STARFIELD
+(function stars() {
+  const N = 1600, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const r = 120 + Math.random() * 260, a = Math.random() * Math.PI * 2, y = (Math.random() - 0.5) * 260;
+    pos[i*3] = Math.cos(a) * r; pos[i*3+1] = y - 40; pos[i*3+2] = Math.sin(a) * r;
+    c.setHSL(0.58 + Math.random() * 0.1, 0.5, 0.45 + Math.random() * 0.4);
+    col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.1, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })));
+})();
+
+// faint boundary ring
+const boundRing = new THREE.Mesh(
+  new THREE.RingGeometry(BOUND - 0.4, BOUND, 128),
+  new THREE.MeshBasicMaterial({ color: 0x2b3a66, transparent: true, opacity: 0.35, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+boundRing.rotation.x = -Math.PI / 2; scene.add(boundRing);
+
+// ============================================================= DYNAMIC OBJECTS
+const bodyGroup = new THREE.Group(); scene.add(bodyGroup);
+let bodies = [];       // physics bodies {pos:Vector2, r, m, type}
+let goalMesh, goalRing, goal;   // goal {pos:Vector2, r}
+let launchPad;
+
+// comet
+const comet = new THREE.Mesh(
+  new THREE.SphereGeometry(1.15, 24, 24),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d0, emissiveIntensity: 3.2, roughness: 0.3 })
+);
+scene.add(comet);
+const cometHalo = new THREE.Mesh(
+  new THREE.SphereGeometry(2.4, 20, 20),
+  new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+scene.add(cometHalo);
+
+// trail
+const TRAIL = 140;
+const trailGeo = new THREE.BufferGeometry();
+const trailPos = new Float32Array(TRAIL * 3);
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
+scene.add(trail);
+let trailN = 0;
+
+// aim / predicted trajectory (dotted)
+const aimGeo = new THREE.BufferGeometry();
+const aimPos = new Float32Array(PREVIEW_STEPS * 3);
+aimGeo.setAttribute('position', new THREE.BufferAttribute(aimPos, 3));
+const aimDots = new THREE.Points(aimGeo, new THREE.PointsMaterial({ color: 0x9fd0ff, size: 1.6, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+aimDots.visible = false; scene.add(aimDots);
+
+// win particle burst
+let burst = null;
+
+// ============================================================= STATE
+let state = {
+  levelIndex: 0,
+  cpos: new THREE.Vector2(),   // comet position (x,z)
+  cvel: new THREE.Vector2(),
+  flying: false,
+  aiming: false,
+  shots: 0,
+  cleared: false,
+};
+
+function makeSphere(r, color, emissive, ei) {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 40, 40),
+    new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, roughness: 0.55, metalness: 0.1 })
+  );
+  return m;
+}
+
+function loadLevel(i) {
+  state.levelIndex = ((i % LEVELS.length) + LEVELS.length) % LEVELS.length;
+  const L = LEVELS[state.levelIndex];
+  // clear old
+  while (bodyGroup.children.length) bodyGroup.remove(bodyGroup.children[0]);
+  bodies = [];
+
+  for (const b of L.bodies) {
+    const isRep = b.type === 'repel';
+    const core = isRep ? 0xff8a3d : 0x5fa8ff;
+    const emis = isRep ? 0xff5a1e : 0x2f6fff;
+    const mesh = makeSphere(b.r, core, emis, isRep ? 1.5 : 1.2);
+    mesh.position.set(b.x, 0, b.z);
+    bodyGroup.add(mesh);
+    // atmosphere halo
+    const atmo = new THREE.Mesh(
+      new THREE.SphereGeometry(b.r * 1.5, 28, 28),
+      new THREE.MeshBasicMaterial({ color: isRep ? 0xff7a3a : 0x5fa8ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
+    );
+    atmo.position.copy(mesh.position); bodyGroup.add(atmo);
+    bodies.push({ pos: new THREE.Vector2(b.x, b.z), r: b.r, m: b.m, type: b.type, mesh });
+  }
+
+  // goal
+  goal = { pos: new THREE.Vector2(L.goal[0], L.goal[1]), r: L.goal[2] };
+  goalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(L.goal[2], 0.55, 16, 64),
+    new THREE.MeshStandardMaterial({ color: 0x38ffa8, emissive: 0x24ff9a, emissiveIntensity: 2.6, roughness: 0.4 })
+  );
+  goalRing.rotation.x = -Math.PI / 2;
+  goalRing.position.set(L.goal[0], 0, L.goal[1]);
+  bodyGroup.add(goalRing);
+  const goalGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(L.goal[2], 40),
+    new THREE.MeshBasicMaterial({ color: 0x24ff9a, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  goalGlow.rotation.x = -Math.PI / 2; goalGlow.position.set(L.goal[0], -0.2, L.goal[1]); bodyGroup.add(goalGlow);
+
+  // launch pad marker
+  launchPad = new THREE.Mesh(
+    new THREE.RingGeometry(1.7, 2.1, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.5, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  launchPad.rotation.x = -Math.PI / 2; launchPad.position.set(L.start[0], -0.1, L.start[1]); bodyGroup.add(launchPad);
+
+  resetComet();
+  state.shots = 0; state.cleared = false;
+  document.getElementById('lvlName').textContent = L.name;
+  document.getElementById('lvlSub').textContent = 'Level ' + (state.levelIndex + 1);
+  document.getElementById('par').textContent = L.par;
+  document.getElementById('shots').textContent = 0;
+  showHint(L.hint);
+}
+
+function resetComet() {
+  const L = LEVELS[state.levelIndex];
+  state.cpos.set(L.start[0], L.start[1]);
+  state.cvel.set(0, 0);
+  state.flying = false;
+  trailN = 0;
+  updateCometMesh();
+}
+
+function updateCometMesh() {
+  comet.position.set(state.cpos.x, 0, state.cpos.y);
+  cometHalo.position.copy(comet.position);
+}
+
+// ============================================================= PHYSICS
+// shared by live sim + preview so they match exactly
+function accel(px, pz, out) {
+  let ax = 0, az = 0;
+  for (const b of bodies) {
+    const dx = b.pos.x - px, dz = b.pos.y - pz;
+    const r2 = dx*dx + dz*dz + SOFT;
+    const inv = 1 / Math.sqrt(r2);
+    let f = G * b.m / r2;
+    if (b.type === 'repel') f = -f;
+    ax += dx * inv * f; az += dz * inv * f;
+  }
+  out.x = ax; out.y = az;
+}
+
+const _a = new THREE.Vector2();
+function stepOnce(pos, vel) {
+  const h = 1 / SUBSTEPS;
+  for (let s = 0; s < SUBSTEPS; s++) {
+    accel(pos.x, pos.y, _a);
+    vel.x += _a.x * h; vel.y += _a.y * h;
+    pos.x += vel.x * h; pos.y += vel.y * h;
+  }
+}
+
+// returns: 'goal' | 'body' | 'oob' | null(alive)
+function collide(pos) {
+  for (const b of bodies) {
+    if (pos.distanceTo(b.pos) < b.r + 1.0) return 'body';
+  }
+  if (pos.distanceTo(goal.pos) < goal.r) return 'goal';
+  if (pos.length() > BOUND) return 'oob';
+  return null;
+}
+
+// ============================================================= AIM / INPUT
+const raycaster = new THREE.Raycaster();
+const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ndc = new THREE.Vector2();
+const hit = new THREE.Vector3();
+
+function pointerToPlane(e) {
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  raycaster.ray.intersectPlane(plane, hit);
+  return hit;
+}
+
+let started = false;
+function computeLaunchVel(dragPoint) {
+  // pull BACK from comet -> fling forward
+  const vx = (state.cpos.x - dragPoint.x) * PULL_K;
+  const vz = (state.cpos.y - dragPoint.z) * PULL_K;
+  const v = new THREE.Vector2(vx, vz);
+  if (v.length() > MAXSPEED) v.setLength(MAXSPEED);
+  return v;
+}
+
+function drawPreview(vel) {
+  const p = state.cpos.clone(), vv = vel.clone();
+  let n = 0;
+  for (let i = 0; i < PREVIEW_STEPS; i++) {
+    aimPos[n*3] = p.x; aimPos[n*3+1] = 0.2; aimPos[n*3+2] = p.y; n++;
+    stepOnce(p, vv);
+    const c = collide(p);
+    if (c) { aimPos[n*3] = p.x; aimPos[n*3+1] = 0.2; aimPos[n*3+2] = p.y; n++; break; }
+  }
+  aimGeo.setDrawRange(0, n);
+  aimGeo.attributes.position.needsUpdate = true;
+  aimDots.visible = true;
+}
+
+function onDown(e) {
+  if (!started || state.flying || state.cleared) return;
+  const p = pointerToPlane(e);
+  // must grab near the comet
+  if (Math.hypot(p.x - state.cpos.x, p.z - state.cpos.y) > 14) return;
+  state.aiming = true;
+  drawPreview(computeLaunchVel(p));
+}
+function onMove(e) {
+  if (!state.aiming) return;
+  drawPreview(computeLaunchVel(pointerToPlane(e)));
+}
+function onUp(e) {
+  if (!state.aiming) return;
+  state.aiming = false;
+  aimDots.visible = false;
+  const vel = computeLaunchVel(pointerToPlane(e));
+  if (vel.length() < 0.08) return; // too small, ignore
+  state.cvel.copy(vel);
+  state.flying = true;
+  state.shots++;
+  document.getElementById('shots').textContent = state.shots;
+  trailN = 0;
+}
+
+renderer.domElement.addEventListener('pointerdown', onDown);
+addEventListener('pointermove', onMove);
+addEventListener('pointerup', onUp);
+
+// ============================================================= WIN / LOSE
+function spawnBurst(x, z, color) {
+  if (burst) { scene.remove(burst); burst.geometry.dispose(); }
+  const N = 160, pos = new Float32Array(N*3), vel = [];
+  for (let i=0;i<N;i++){ pos[i*3]=x; pos[i*3+1]=0.3; pos[i*3+2]=z;
+    const a=Math.random()*Math.PI*2, s=0.4+Math.random()*1.4, y=Math.random()*0.8;
+    vel.push(new THREE.Vector3(Math.cos(a)*s, y, Math.sin(a)*s)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  burst = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 1.8, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+  burst.userData = { vel, life: 1 }; scene.add(burst);
+}
+
+function win() {
+  state.flying = false; state.cleared = true;
+  spawnBurst(state.cpos.x, state.cpos.y, 0x38ffa8);
+  const L = LEVELS[state.levelIndex];
+  const bn = document.getElementById('banner');
+  const perfect = state.shots <= L.par;
+  bn.querySelector('.big').textContent = perfect ? 'PERFECT ORBIT' : 'CLEARED';
+  bn.querySelector('.small').textContent = state.shots + (state.shots === 1 ? ' shot' : ' shots') + ' · par ' + L.par;
+  bn.classList.add('show');
+  setTimeout(() => {
+    bn.classList.remove('show');
+    loadLevel(state.levelIndex + 1);
+  }, 1500);
+}
+
+function fail() {
+  // gentle: just reset the comet to the pad
+  resetComet();
+}
+
+// ============================================================= HUD helpers
+let hintTimer = null;
+function showHint(t) {
+  const el = document.getElementById('hint');
+  el.textContent = t; el.classList.add('show');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => el.classList.remove('show'), 5200);
+}
+
+document.getElementById('btnReset').onclick = () => { if (started) resetComet(); };
+document.getElementById('btnSkip').onclick = () => { if (started) loadLevel(state.levelIndex + 1); };
+addEventListener('keydown', (e) => {
+  if (!started) return;
+  if (e.key === 'r' || e.key === 'R') resetComet();
+  if (e.key === 'n' || e.key === 'N') loadLevel(state.levelIndex + 1);
+  if (e.key === 'p' || e.key === 'P') loadLevel(state.levelIndex - 1);
+});
+
+document.getElementById('play').onclick = () => {
+  document.getElementById('title').classList.add('hide');
+  started = true;
+  loadLevel(0);
+};
+
+// ============================================================= LOOP
+let last = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  const t = now * 0.001;
+
+  // spin/pulse bodies for life
+  for (const b of bodies) { b.mesh.rotation.y += 0.004; }
+  if (goalRing) { goalRing.rotation.z += 0.01; goalRing.scale.setScalar(1 + Math.sin(t * 2.5) * 0.04); }
+  comet.rotation.y += 0.05;
+  cometHalo.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
+  if (launchPad && !state.flying && !state.cleared) launchPad.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
+
+  // physics
+  if (state.flying) {
+    stepOnce(state.cpos, state.cvel);
+    updateCometMesh();
+    // trail push
+    if (trailN < TRAIL) trailN++;
+    for (let i = trailN - 1; i > 0; i--) {
+      trailPos[i*3] = trailPos[(i-1)*3];
+      trailPos[i*3+1] = trailPos[(i-1)*3+1];
+      trailPos[i*3+2] = trailPos[(i-1)*3+2];
+    }
+    trailPos[0] = state.cpos.x; trailPos[1] = 0.1; trailPos[2] = state.cpos.y;
+    trailGeo.setDrawRange(0, trailN);
+    trailGeo.attributes.position.needsUpdate = true;
+
+    const c = collide(state.cpos);
+    if (c === 'goal') win();
+    else if (c === 'body' || c === 'oob') fail();
+  } else {
+    updateCometMesh();
+    if (trailN > 0) { trailN = Math.max(0, trailN - 3); trailGeo.setDrawRange(0, trailN); }
+  }
+
+  // burst update
+  if (burst) {
+    const bp = burst.geometry.attributes.position, v = burst.userData;
+    v.life -= dt * 0.8;
+    for (let i = 0; i < v.vel.length; i++) {
+      bp.array[i*3] += v.vel[i].x; bp.array[i*3+1] += v.vel[i].y; bp.array[i*3+2] += v.vel[i].z;
+      v.vel[i].multiplyScalar(0.94); v.vel[i].y -= 0.02;
+    }
+    bp.needsUpdate = true; burst.material.opacity = Math.max(0, v.life);
+    if (v.life <= 0) { scene.remove(burst); burst.geometry.dispose(); burst = null; }
+  }
+
+  composer.render();
+}
+requestAnimationFrame(animate);
+
+// watchdog: keep rendering even if the preview panel throttles RAF
+setInterval(() => { composer.render(); }, 250);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+
+// ============================================================= DEBUG HOOK
+window.__perigee = {
+  get state() { return state; },
+  goToLevel: (i) => loadLevel(i),
+  levels: LEVELS,
+  win: () => win(),
+  reset: () => resetComet(),
+};
+</script>
+</body>
+</html>

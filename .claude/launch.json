@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "perigee",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5789"],
+      "port": 5789
+    }
+  ]
+}
